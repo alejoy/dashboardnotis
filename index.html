@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Noticias</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .tab-btn { color: #94A3B8; }
+    .tab-btn.active { background: #334155; color: #fff; }
+    .row-hover:hover { background: #F8FAFC; }
+    thead.sticky-head th { position: sticky; top: 0; z-index: 1; background: #1E293B; }
+    .scrolltable { max-height: 480px; overflow-y: auto; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .fade { animation: fade .25s ease; }
+    @keyframes fade { from { opacity:0; transform:translateY(4px) } to { opacity:1; transform:none } }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity:.5; cursor:pointer; }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+
+<!-- ═══ LOGIN ═══════════════════════════════════════════════════════════════ -->
+<div id="loginOverlay" class="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm mx-4 fade">
+    <div class="text-center mb-6">
+      <div class="bg-blue-600 rounded-2xl p-4 inline-flex mb-4 shadow-lg">
+        <i class="fas fa-newspaper text-white text-2xl"></i>
+      </div>
+      <h1 class="text-xl font-bold text-slate-800">Dashboard Noticias</h1>
+      <p class="text-slate-500 text-sm mt-1">Ingresá tu contraseña para continuar</p>
+    </div>
+    <form onsubmit="checkLogin(event)" class="space-y-3">
+      <input type="password" id="pwdInput" placeholder="Contraseña" autofocus
+        class="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition" />
+      <p id="loginError" class="text-red-500 text-xs hidden">Contraseña incorrecta. Intentá de nuevo.</p>
+      <button type="submit"
+        class="w-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold py-3 rounded-xl transition-all">
+        Ingresar
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ APP ══════════════════════════════════════════════════════════════════ -->
+<div id="app" class="hidden min-h-screen">
+
+  <!-- HEADER -->
+  <header class="bg-slate-900 text-white shadow-xl sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+
+        <!-- Logo + tabs -->
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2.5">
+            <div class="bg-blue-600 rounded-lg p-2"><i class="fas fa-newspaper text-sm"></i></div>
+            <span class="font-bold text-base hidden sm:block">Dashboard Noticias</span>
+          </div>
+          <nav class="flex bg-slate-800 rounded-lg p-1 gap-1">
+            <button onclick="switchTab('hoy')" id="tab-hoy"
+              class="tab-btn active px-3 py-1.5 rounded-md text-xs font-medium transition-all">
+              <i class="fas fa-calendar-day mr-1"></i>Hoy
+            </button>
+            <button onclick="switchTab('historico')" id="tab-historico"
+              class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all">
+              <i class="fas fa-chart-line mr-1"></i>Histórico
+            </button>
+            <button onclick="switchTab('gerencial')" id="tab-gerencial"
+              class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all">
+              <i class="fas fa-briefcase mr-1"></i>Gerencial
+            </button>
+          </nav>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <div id="dateWrap" class="flex items-center gap-2 bg-slate-800 rounded-lg px-3 py-2">
+            <i class="fas fa-calendar-alt text-slate-400 text-xs"></i>
+            <input type="date" id="datePicker" class="bg-transparent text-sm border-none outline-none cursor-pointer" />
+          </div>
+          <button onclick="handleRefresh()" id="btnRefresh"
+            class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 px-3 py-2 rounded-lg text-sm font-medium transition-all">
+            <i id="refreshIcon" class="fas fa-sync-alt text-xs"></i>
+            <span>Actualizar</span>
+          </button>
+          <span id="lastUpdated" class="text-slate-500 text-xs hidden sm:inline"></span>
+          <button onclick="logout()" title="Cerrar sesión"
+            class="text-slate-500 hover:text-white transition-colors px-2 py-2">
+            <i class="fas fa-sign-out-alt text-sm"></i>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- ══ TAB: HOY ══════════════════════════════════════════════════════════ -->
+    <div id="pane-hoy" class="tab-pane space-y-6 fade">
+
+      <!-- Summary cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4" id="summaryCards">
+        <!-- JS rendered -->
+      </div>
+
+      <!-- Author table -->
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
+          <i class="fas fa-users text-slate-400"></i> Publicaciones por autor
+        </h2>
+        <div id="authorTable">
+          <div class="text-slate-400 text-sm text-center py-8">Cargando...</div>
+        </div>
+      </div>
+
+      <!-- Posts list -->
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 class="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <i class="fas fa-list text-slate-400"></i>
+            Todas las notas
+            <span id="postCount" class="bg-slate-100 text-slate-600 rounded-full px-2 py-0.5 text-xs">0</span>
+          </h2>
+          <div class="flex gap-2 flex-wrap">
+            <select id="filterPortal" onchange="renderPostsTable()"
+              class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 text-slate-600 outline-none focus:border-blue-300">
+              <option value="">Todos los portales</option>
+            </select>
+            <select id="filterAuthor" onchange="renderPostsTable()"
+              class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 text-slate-600 outline-none focus:border-blue-300">
+              <option value="">Todos los autores</option>
+            </select>
+            <input id="filterText" oninput="renderPostsTable()" placeholder="Buscar título..."
+              class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 text-slate-600 outline-none focus:border-blue-300 w-44" />
+          </div>
+        </div>
+        <div class="scrolltable rounded-lg border border-slate-100">
+          <table class="w-full text-sm">
+            <thead class="sticky-head">
+              <tr class="text-left text-slate-300 text-xs uppercase tracking-wider">
+                <th class="px-4 py-3 font-medium w-20">Hora</th>
+                <th class="px-4 py-3 font-medium w-32">Portal</th>
+                <th class="px-4 py-3 font-medium w-36">Autor</th>
+                <th class="px-4 py-3 font-medium">Título</th>
+              </tr>
+            </thead>
+            <tbody id="postsBody">
+              <tr><td colspan="4" class="text-center py-10 text-slate-400">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: HISTÓRICO ════════════════════════════════════════════════════ -->
+    <div id="pane-historico" class="tab-pane hidden space-y-6">
+
+      <div id="histLoader" class="hidden bg-white rounded-xl shadow-sm p-10 text-center">
+        <i class="fas fa-circle-notch fa-spin text-blue-500 text-3xl mb-3"></i>
+        <p class="text-slate-600 text-sm font-medium">Cargando datos históricos...</p>
+        <p id="histProgress" class="text-slate-400 text-xs mt-2"></p>
+      </div>
+
+      <!-- 30-day trend -->
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <i class="fas fa-chart-line text-blue-400"></i> Tendencia — últimos 30 días
+          </h2>
+          <span class="text-xs text-slate-400">notas publicadas por día</span>
+        </div>
+        <div style="height:280px;position:relative"><canvas id="chartTrend"></canvas></div>
+      </div>
+
+      <!-- Hourly + Weekly -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl shadow-sm p-5">
+          <h2 class="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-2">
+            <i class="fas fa-clock text-amber-400"></i> Distribución horaria
+          </h2>
+          <p class="text-xs text-slate-400 mb-4">Promedio de notas por hora (30 días)</p>
+          <div style="height:240px;position:relative"><canvas id="chartHourly"></canvas></div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-5">
+          <h2 class="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-2">
+            <i class="fas fa-chart-bar text-emerald-400"></i> Comparativa semanal
+          </h2>
+          <p class="text-xs text-slate-400 mb-4">Notas por portal — últimas 4 semanas</p>
+          <div style="height:240px;position:relative"><canvas id="chartWeekly"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: GERENCIAL ════════════════════════════════════════════════════ -->
+    <div id="pane-gerencial" class="tab-pane hidden space-y-6">
+
+      <div id="gerLoader" class="hidden bg-white rounded-xl shadow-sm p-10 text-center">
+        <i class="fas fa-circle-notch fa-spin text-blue-500 text-3xl mb-3"></i>
+        <p class="text-slate-600 text-sm font-medium">Calculando métricas...</p>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="kpiCards"></div>
+
+      <!-- Ranking + Pie -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl shadow-sm p-5">
+          <h2 class="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
+            <i class="fas fa-trophy text-amber-400"></i> Ranking autores — 30 días
+          </h2>
+          <div id="authorRanking"></div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-5">
+          <h2 class="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
+            <i class="fas fa-chart-pie text-purple-400"></i> Participación por portal — 30 días
+          </h2>
+          <div style="height:260px;position:relative"><canvas id="chartPie"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Today vs yesterday -->
+      <div class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
+          <i class="fas fa-balance-scale text-slate-400"></i> Comparativa: Hoy vs Ayer por portal
+        </h2>
+        <div id="compareTable"></div>
+      </div>
+
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONFIG — cambiar PASSWORD_HASH por sha256 de tu contraseña
+// Generalo en: https://emn178.github.io/online-tools/sha256.html
+// Contraseña por defecto: noticias2026
+// ═══════════════════════════════════════════════════════════════════════════════
+const PASSWORD_HASH = 'f265056c146dc904f64635f1f78183d6acccab9d06fa4709aa02ecacafea3db3';
+
+const PORTALS = [
+  {
+    id: 'nn', name: 'Noticias Neuquén', short: 'Noticias',
+    url: 'https://noticiasneuquen.com', color: '#3B82F6',
+    authorsFixed: { 2: 'Info', 3: 'Info' }, authors: {}
+  },
+  {
+    id: 'pv', name: 'Política Viral', short: 'Política',
+    url: 'https://politicaviral.ar', color: '#EF4444',
+    authorsFixed: {}, authors: {}
+  },
+  {
+    id: 'pi', name: 'Picado', short: 'Picado',
+    url: 'https://picado.com.ar', color: '#10B981',
+    authorsFixed: {}, authors: {}
+  },
+  {
+    id: 'pn', name: 'Primicias Neuquinas', short: 'Primicias',
+    url: 'https://primiciasneuquinas.com', color: '#8B5CF6',
+    authorsFixed: { 2: 'Redacción' }, authors: {}
+  }
+];
+
+const state = {
+  todayPosts: {},   // { portalId: [posts] }
+  todayErrors: {},  // { portalId: string }
+  hist: { loaded: false, loading: false, allPosts: {} }
+};
+
+// ── Charts refs ───────────────────────────────────────────────────────────────
+let charts = {};
+
+// ═══ LOGIN ════════════════════════════════════════════════════════════════════
+async function sha256(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function checkLogin(e) {
+  e.preventDefault();
+  const pwd = document.getElementById('pwdInput').value;
+  const hash = await sha256(pwd);
+  if (hash === PASSWORD_HASH) {
+    sessionStorage.setItem('dashAuth', '1');
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('app').classList.remove('hidden');
+    init();
+  } else {
+    document.getElementById('loginError').classList.remove('hidden');
+    document.getElementById('pwdInput').value = '';
+    document.getElementById('pwdInput').focus();
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem('dashAuth');
+  location.reload();
+}
+
+// ═══ TABS ═════════════════════════════════════════════════════════════════════
+let currentTab = 'hoy';
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('pane-' + tab).classList.remove('hidden');
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('dateWrap').style.display = tab === 'hoy' ? 'flex' : 'none';
+  currentTab = tab;
+  if ((tab === 'historico' || tab === 'gerencial') && !state.hist.loaded && !state.hist.loading) {
+    loadHistorical();
+  }
+}
+
+function handleRefresh() {
+  if (currentTab === 'hoy') loadToday();
+  else loadHistorical(true);
+}
+
+// ═══ DATE HELPERS ═════════════════════════════════════════════════════════════
+function todayArg() {
+  const ar = new Date(Date.now() - 3 * 3600000);
+  return ar.toISOString().split('T')[0];
+}
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().split('T')[0];
+}
+function dateRange(start, end) {
+  const out = [];
+  let cur = start;
+  while (cur <= end) { out.push(cur); cur = addDays(cur, 1); }
+  return out;
+}
+function fmtHour(d) { return d.split('T')[1].slice(0, 5); }
+function fmtShortDate(d) {
+  const [, m, day] = d.split('-');
+  return `${day}/${m}`;
+}
+
+// ═══ API ══════════════════════════════════════════════════════════════════════
+async function fetchUsers(portal) {
+  try {
+    const res = await fetch(`${portal.url}/wp-json/wp/v2/users?per_page=100&_fields=id,name`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data)) data.forEach(u => { portal.authors[u.id] = u.name; });
+  } catch (_) {}
+}
+
+async function fetchPostsInRange(portal, afterDate, beforeDate) {
+  let all = [], page = 1;
+  while (true) {
+    const url = `${portal.url}/wp-json/wp/v2/posts?after=${afterDate}T00:00:00&before=${beforeDate}T23:59:59&per_page=100&page=${page}&_fields=id,date,title,link,author&orderby=date&order=desc`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) break;
+    const posts = await res.json();
+    if (!Array.isArray(posts) || !posts.length) break;
+    all = all.concat(posts);
+    const total = parseInt(res.headers.get('X-WP-TotalPages') || '1');
+    if (page >= total) break;
+    page++;
+  }
+  return all;
+}
+
+function authorName(portal, id) {
+  return portal.authors[id] || portal.authorsFixed[id] || `Autor #${id}`;
+}
+
+// ═══ LOAD TODAY ═══════════════════════════════════════════════════════════════
+async function loadToday() {
+  const date = document.getElementById('datePicker').value;
+  if (!date) return;
+  setLoading(true);
+  PORTALS.forEach(p => { state.todayPosts[p.id] = []; state.todayErrors[p.id] = null; });
+  renderSummary(); renderPostsTable();
+
+  await Promise.all(PORTALS.map(async portal => {
+    await fetchUsers(portal);
+    try {
+      const posts = await fetchPostsInRange(portal, addDays(date, -1), addDays(date, 1));
+      state.todayPosts[portal.id] = posts.filter(p => p.date.startsWith(date));
+    } catch (e) { state.todayErrors[portal.id] = e.message; }
+  }));
+
+  setLoading(false);
+  renderSummary(); renderAuthorTable(); renderPostsTable(); populateFilters();
+  document.getElementById('lastUpdated').textContent =
+    'Actualizado: ' + new Date().toLocaleTimeString('es-AR');
+}
+
+// ═══ LOAD HISTORICAL ══════════════════════════════════════════════════════════
+async function loadHistorical(force = false) {
+  if (state.hist.loading) return;
+
+  const CACHE_KEY = 'dashNoti_hist_v3';
+  if (!force) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (cached && Date.now() - cached.ts < 2 * 3600000) {
+        state.hist.allPosts = cached.allPosts;
+        cached.authors.forEach((a, i) => { PORTALS[i].authors = { ...PORTALS[i].authors, ...a }; });
+        state.hist.loaded = true;
+        renderHistorical(); renderGerencial();
+        return;
+      }
+    } catch (_) {}
+  }
+
+  state.hist.loading = true;
+  ['histLoader', 'gerLoader'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hidden');
+  });
+
+  const end = todayArg();
+  const start = addDays(end, -29);
+
+  await Promise.all(PORTALS.map(async (portal, i) => {
+    document.getElementById('histProgress').textContent = `Cargando ${portal.name}…`;
+    await fetchUsers(portal);
+    try {
+      state.hist.allPosts[portal.id] = await fetchPostsInRange(portal, start, end);
+    } catch (_) { state.hist.allPosts[portal.id] = []; }
+  }));
+
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      ts: Date.now(),
+      allPosts: state.hist.allPosts,
+      authors: PORTALS.map(p => p.authors)
+    }));
+  } catch (_) {}
+
+  state.hist.loaded = true;
+  state.hist.loading = false;
+  ['histLoader', 'gerLoader'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+
+  renderHistorical(); renderGerencial();
+}
+
+// ═══ RENDER HOY ═══════════════════════════════════════════════════════════════
+function renderSummary() {
+  const total = PORTALS.reduce((s, p) => s + (state.todayPosts[p.id] || []).length, 0);
+  document.getElementById('summaryCards').innerHTML =
+    PORTALS.map(p => `
+      <div class="bg-white rounded-xl shadow-sm p-4" style="border-left:4px solid ${p.color}">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs text-slate-500 font-medium mb-1">${p.name}</p>
+            <p class="text-3xl font-bold text-slate-800">${(state.todayPosts[p.id] || []).length}</p>
+            <p class="text-xs text-slate-400 mt-1">notas</p>
+          </div>
+          ${state.todayErrors[p.id] ? `<i class="fas fa-exclamation-triangle text-red-400 text-xs" title="${state.todayErrors[p.id]}"></i>` : ''}
+        </div>
+      </div>`).join('') + `
+    <div class="bg-slate-800 rounded-xl shadow-sm p-4 col-span-2 lg:col-span-1">
+      <p class="text-xs text-slate-400 font-medium mb-1">TOTAL DEL DÍA</p>
+      <p class="text-3xl font-bold text-white">${total}</p>
+      <p class="text-xs text-slate-500 mt-1">en ${PORTALS.length} portales</p>
+    </div>`;
+}
+
+function renderAuthorTable() {
+  const map = {};
+  PORTALS.forEach(p => {
+    (state.todayPosts[p.id] || []).forEach(post => {
+      const name = authorName(p, post.author);
+      if (!map[name]) map[name] = { name, by: {}, total: 0 };
+      map[name].by[p.id] = (map[name].by[p.id] || 0) + 1;
+      map[name].total++;
+    });
+  });
+  const rows = Object.values(map).sort((a, b) => b.total - a.total);
+  if (!rows.length) {
+    document.getElementById('authorTable').innerHTML =
+      '<p class="text-slate-400 text-sm text-center py-8">Sin publicaciones para esta fecha.</p>';
+    return;
+  }
+  document.getElementById('authorTable').innerHTML = `
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr>
+          <th class="px-3 py-2 text-left">Autor</th>
+          ${PORTALS.map(p => `<th class="px-3 py-2 text-center font-semibold" style="color:${p.color}">${p.short}</th>`).join('')}
+          <th class="px-3 py-2 text-center">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr class="row-hover border-t border-slate-50">
+            <td class="px-3 py-2 font-medium text-slate-700">${r.name}</td>
+            ${PORTALS.map(p => `<td class="px-3 py-2 text-center">${r.by[p.id] ? `<span class="font-semibold text-slate-800">${r.by[p.id]}</span>` : '<span class="text-slate-300">–</span>'}</td>`).join('')}
+            <td class="px-3 py-2 text-center">
+              <span class="bg-slate-100 text-slate-700 text-xs font-bold rounded-full px-2 py-0.5">${r.total}</span>
+            </td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function renderPostsTable() {
+  const fPortal = document.getElementById('filterPortal').value;
+  const fAuthor = document.getElementById('filterAuthor').value;
+  const fText   = (document.getElementById('filterText').value || '').toLowerCase();
+  let all = [];
+  PORTALS.forEach(p => {
+    (state.todayPosts[p.id] || []).forEach(post => {
+      all.push({ p, post, aName: authorName(p, post.author) });
+    });
+  });
+  all.sort((a, b) => b.post.date.localeCompare(a.post.date));
+  const filtered = all.filter(({ p, post, aName }) => {
+    if (fPortal && p.id !== fPortal) return false;
+    if (fAuthor && aName !== fAuthor) return false;
+    if (fText && !post.title.rendered.toLowerCase().includes(fText)) return false;
+    return true;
+  });
+  document.getElementById('postCount').textContent = filtered.length;
+  document.getElementById('postsBody').innerHTML = filtered.length
+    ? filtered.map(({ p, post, aName }) => `
+        <tr class="row-hover">
+          <td class="px-4 py-2.5 text-slate-400 font-mono text-xs">${fmtHour(post.date)}</td>
+          <td class="px-4 py-2.5">
+            <span class="text-white text-xs font-medium rounded-full px-2 py-0.5" style="background:${p.color}">${p.short}</span>
+          </td>
+          <td class="px-4 py-2.5 text-slate-600 text-sm">${aName}</td>
+          <td class="px-4 py-2.5">
+            <a href="${post.link}" target="_blank" rel="noopener noreferrer"
+              class="text-slate-800 hover:text-blue-600 transition-colors font-medium text-sm">
+              ${post.title.rendered}
+              <i class="fas fa-external-link-alt text-slate-300 ml-1 text-xs"></i>
+            </a>
+          </td>
+        </tr>`).join('')
+    : '<tr><td colspan="4" class="text-center py-10 text-slate-400">Sin resultados.</td></tr>';
+}
+
+function populateFilters() {
+  document.getElementById('filterPortal').innerHTML =
+    '<option value="">Todos los portales</option>' +
+    PORTALS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  const authors = new Set();
+  PORTALS.forEach(p => (state.todayPosts[p.id] || []).forEach(post => authors.add(authorName(p, post.author))));
+  document.getElementById('filterAuthor').innerHTML =
+    '<option value="">Todos los autores</option>' +
+    [...authors].sort().map(a => `<option value="${a}">${a}</option>`).join('');
+}
+
+// ═══ RENDER HISTÓRICO ══════════════════════════════════════════════════════════
+function renderHistorical() {
+  const end   = todayArg();
+  const start = addDays(end, -29);
+  const days  = dateRange(start, end);
+
+  // Daily counts per portal
+  const dailyCounts = {};
+  PORTALS.forEach(p => {
+    dailyCounts[p.id] = {};
+    days.forEach(d => { dailyCounts[p.id][d] = 0; });
+    (state.hist.allPosts[p.id] || []).forEach(post => {
+      const d = post.date.slice(0, 10);
+      if (d in dailyCounts[p.id]) dailyCounts[p.id][d]++;
+    });
+  });
+
+  // Labels: show every 5th day
+  const labels = days.map((d, i) => (i % 5 === 0 || i === days.length - 1) ? fmtShortDate(d) : '');
+
+  // ── Line chart: trend ──────────────────────────────────────────────────────
+  if (charts.trend) charts.trend.destroy();
+  charts.trend = new Chart(document.getElementById('chartTrend'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: PORTALS.map(p => ({
+        label: p.short,
+        data: days.map(d => dailyCounts[p.id][d]),
+        borderColor: p.color,
+        backgroundColor: p.color + '15',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 1.5,
+        pointHoverRadius: 5,
+        borderWidth: 2
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, padding: 16, font: { size: 11 } } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+        y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { precision: 0, font: { size: 10 } } }
+      }
+    }
+  });
+
+  // ── Bar chart: hourly distribution ─────────────────────────────────────────
+  const hourCounts = {};
+  PORTALS.forEach(p => {
+    hourCounts[p.id] = new Array(24).fill(0);
+    (state.hist.allPosts[p.id] || []).forEach(post => {
+      const h = parseInt(post.date.split('T')[1].slice(0, 2));
+      hourCounts[p.id][h]++;
+    });
+  });
+
+  if (charts.hourly) charts.hourly.destroy();
+  charts.hourly = new Chart(document.getElementById('chartHourly'), {
+    type: 'bar',
+    data: {
+      labels: Array.from({ length: 24 }, (_, i) => i + 'h'),
+      datasets: PORTALS.map(p => ({
+        label: p.short,
+        data: hourCounts[p.id].map(c => +(c / days.length).toFixed(2)),
+        backgroundColor: p.color + 'CC',
+        borderRadius: 2,
+        borderWidth: 0
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, padding: 10, font: { size: 10 } } } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 0 } },
+        y: { stacked: true, beginAtZero: true, grid: { color: '#F1F5F9' },
+          ticks: { font: { size: 10 } },
+          title: { display: true, text: 'promedio notas', font: { size: 9 }, color: '#94A3B8' } }
+      }
+    }
+  });
+
+  // ── Bar chart: weekly comparison ───────────────────────────────────────────
+  // Group posts by "weeks ago" (0=this week, 1=last week, 2, 3)
+  const weekLabels = ['Semana -3', 'Semana -2', 'Semana pasada', 'Esta semana'];
+  const weekData = PORTALS.map(p => {
+    const counts = [0, 0, 0, 0];
+    (state.hist.allPosts[p.id] || []).forEach(post => {
+      const d = post.date.slice(0, 10);
+      const diff = Math.floor((new Date(end + 'T12:00:00Z') - new Date(d + 'T12:00:00Z')) / 86400000);
+      const wk = Math.floor(diff / 7);
+      if (wk >= 0 && wk < 4) counts[3 - wk]++;
+    });
+    return counts;
+  });
+
+  if (charts.weekly) charts.weekly.destroy();
+  charts.weekly = new Chart(document.getElementById('chartWeekly'), {
+    type: 'bar',
+    data: {
+      labels: weekLabels,
+      datasets: PORTALS.map((p, i) => ({
+        label: p.short,
+        data: weekData[i],
+        backgroundColor: p.color + 'CC',
+        borderRadius: 4,
+        borderWidth: 0
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, padding: 10, font: { size: 10 } } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+        y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { precision: 0, font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+// ═══ RENDER GERENCIAL ═════════════════════════════════════════════════════════
+function renderGerencial() {
+  const today     = todayArg();
+  const yesterday = addDays(today, -1);
+  const start30   = addDays(today, -29);
+
+  let totToday = 0, totYest = 0, totWeek = 0, totLastWeek = 0, tot30 = 0;
+
+  PORTALS.forEach(p => {
+    (state.hist.allPosts[p.id] || []).forEach(post => {
+      const d = post.date.slice(0, 10);
+      if (d === today)                                tot30++, totToday++, totWeek++;
+      else if (d === yesterday)                       tot30++, totYest++, totWeek++;
+      else if (d >= addDays(today, -6))               tot30++, totWeek++;
+      else if (d >= addDays(today, -13))              tot30++, totLastWeek++;
+      else if (d >= start30)                          tot30++;
+    });
+  });
+
+  // Fix double-counting: recalculate
+  totToday = 0; totYest = 0; totWeek = 0; totLastWeek = 0; tot30 = 0;
+  PORTALS.forEach(p => {
+    (state.hist.allPosts[p.id] || []).forEach(post => {
+      const d = post.date.slice(0, 10);
+      if (d < start30) return;
+      tot30++;
+      if (d === today) totToday++;
+      if (d === yesterday) totYest++;
+      if (d >= addDays(today, -6)) totWeek++;
+      if (d >= addDays(today, -13) && d <= addDays(today, -7)) totLastWeek++;
+    });
+  });
+
+  const avg30 = (tot30 / 30).toFixed(1);
+  const delta = (a, b) => b === 0 ? null : Math.round(((a - b) / b) * 100);
+  const badge = (d) => {
+    if (d === null) return '<span class="text-slate-400 text-xs">–</span>';
+    const up = d >= 0;
+    return `<span class="${up ? 'text-emerald-600' : 'text-red-500'} text-xs font-semibold">
+      <i class="fas fa-arrow-${up ? 'up' : 'down'} text-xs"></i> ${Math.abs(d)}%
+    </span>`;
+  };
+
+  const kpis = [
+    { label: 'Total hoy',      icon: 'fa-calendar-day',  color: '#3B82F6', val: totToday, sub: `ayer: ${totYest}`,        delta: delta(totToday, totYest) },
+    { label: 'Esta semana',    icon: 'fa-calendar-week', color: '#10B981', val: totWeek,  sub: `sem. anterior: ${totLastWeek}`, delta: delta(totWeek, totLastWeek) },
+    { label: 'Últimos 30 días',icon: 'fa-calendar-alt',  color: '#8B5CF6', val: tot30,    sub: 'período completo',           delta: null },
+    { label: 'Promedio diario',icon: 'fa-chart-line',    color: '#F59E0B', val: avg30,    sub: 'notas por día',               delta: null },
+  ];
+
+  document.getElementById('kpiCards').innerHTML = kpis.map(k => `
+    <div class="bg-white rounded-xl shadow-sm p-4">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="rounded-lg p-1.5" style="background:${k.color}18">
+          <i class="fas ${k.icon} text-xs" style="color:${k.color}"></i>
+        </div>
+        <p class="text-xs text-slate-500 font-medium">${k.label}</p>
+      </div>
+      <p class="text-3xl font-bold text-slate-800 mb-1">${k.val}</p>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-slate-400">${k.sub}</span>
+        ${badge(k.delta)}
+      </div>
+    </div>`).join('');
+
+  // ── Author ranking ─────────────────────────────────────────────────────────
+  const amap = {};
+  PORTALS.forEach(p => {
+    (state.hist.allPosts[p.id] || []).forEach(post => {
+      if (post.date.slice(0, 10) < start30) return;
+      const name = authorName(p, post.author);
+      const key  = `${name}|${p.id}`;
+      if (!amap[key]) amap[key] = { name, p, count: 0 };
+      amap[key].count++;
+    });
+  });
+  const ranking = Object.values(amap).sort((a, b) => b.count - a.count).slice(0, 10);
+  const maxC = ranking[0]?.count || 1;
+
+  document.getElementById('authorRanking').innerHTML = ranking.length
+    ? ranking.map((r, i) => `
+        <div class="flex items-center gap-3 py-2.5 border-b border-slate-50 last:border-0">
+          <span class="text-xs font-bold text-slate-400 w-4 text-right">${i + 1}</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-sm font-medium text-slate-700 truncate">${r.name}</span>
+              <span class="text-white text-xs rounded-full px-2 py-0.5 ml-2 shrink-0 font-medium" style="background:${r.p.color}">${r.p.short}</span>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-1.5">
+              <div class="h-1.5 rounded-full transition-all" style="width:${Math.round(r.count / maxC * 100)}%;background:${r.p.color}"></div>
+            </div>
+          </div>
+          <span class="text-sm font-bold text-slate-700 w-8 text-right">${r.count}</span>
+        </div>`).join('')
+    : '<p class="text-slate-400 text-sm text-center py-8">Sin datos históricos</p>';
+
+  // ── Donut chart ────────────────────────────────────────────────────────────
+  const portalTotals = PORTALS.map(p =>
+    (state.hist.allPosts[p.id] || []).filter(post => post.date.slice(0, 10) >= start30).length
+  );
+
+  if (charts.pie) charts.pie.destroy();
+  charts.pie = new Chart(document.getElementById('chartPie'), {
+    type: 'doughnut',
+    data: {
+      labels: PORTALS.map(p => p.name),
+      datasets: [{
+        data: portalTotals,
+        backgroundColor: PORTALS.map(p => p.color),
+        borderWidth: 3,
+        borderColor: '#fff',
+        hoverOffset: 6
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, padding: 14, font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} notas` } }
+      }
+    }
+  });
+
+  // ── Today vs Yesterday table ───────────────────────────────────────────────
+  const byPortal = (date) => {
+    const out = {};
+    PORTALS.forEach(p => {
+      out[p.id] = (state.hist.allPosts[p.id] || []).filter(post => post.date.startsWith(date)).length;
+    });
+    return out;
+  };
+  const tdy = byPortal(today), yest = byPortal(yesterday);
+
+  document.getElementById('compareTable').innerHTML = `
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr>
+          <th class="px-3 py-2 text-left">Portal</th>
+          <th class="px-3 py-2 text-center">Ayer</th>
+          <th class="px-3 py-2 text-center">Hoy</th>
+          <th class="px-3 py-2 text-center">Variación</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${PORTALS.map(p => {
+          const h = tdy[p.id], a = yest[p.id];
+          return `
+            <tr class="row-hover border-t border-slate-50">
+              <td class="px-3 py-3">
+                <div class="flex items-center gap-2">
+                  <div class="w-2.5 h-2.5 rounded-full" style="background:${p.color}"></div>
+                  <span class="font-medium text-slate-700">${p.name}</span>
+                </div>
+              </td>
+              <td class="px-3 py-3 text-center text-slate-500">${a}</td>
+              <td class="px-3 py-3 text-center font-bold text-slate-800 text-base">${h}</td>
+              <td class="px-3 py-3 text-center">${badge(delta(h, a))}</td>
+            </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+// ═══ HELPERS ══════════════════════════════════════════════════════════════════
+function setLoading(on) {
+  document.getElementById('refreshIcon').classList.toggle('spin', on);
+  document.getElementById('btnRefresh').disabled = on;
+  document.getElementById('btnRefresh').classList.toggle('opacity-60', on);
+}
+
+// ═══ INIT ═════════════════════════════════════════════════════════════════════
+function init() {
+  const picker = document.getElementById('datePicker');
+  picker.value = todayArg();
+  picker.addEventListener('change', loadToday);
+  switchTab('hoy');
+  loadToday();
+}
+
+// ═══ BOOT ═════════════════════════════════════════════════════════════════════
+(function boot() {
+  if (sessionStorage.getItem('dashAuth') === '1') {
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('app').classList.remove('hidden');
+    init();
+  }
+  // else: login overlay stays visible
+})();
+</script>
+</body>
+</html>
